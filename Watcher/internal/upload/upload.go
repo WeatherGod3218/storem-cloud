@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/WeatherGod3218/storem-cloud-watcher/internal/database"
 	"github.com/WeatherGod3218/storem-cloud-watcher/internal/hasher"
 	"github.com/WeatherGod3218/storem-cloud-watcher/internal/logging"
 	"github.com/WeatherGod3218/storem-cloud-watcher/internal/models"
@@ -21,11 +22,23 @@ import (
 )
 
 const MINIMUM_VIDEO_LENGTH = 5
-const MAX_VIDEO_UPLOADS = 2
+const MAX_VIDEO_UPLOADS = 3
 
 var client *tusgo.Client
 
 var sem chan struct{} = make(chan struct{}, MAX_VIDEO_UPLOADS)
+
+func RemoteName(config models.Config, file, baseDir string) (string, error) {
+	name := file
+	if !config.IncludeDirectoryPath && filepath.IsAbs(file) {
+		rel, err := filepath.Rel(baseDir, file)
+		if err != nil {
+			return "", err
+		}
+		name = rel
+	}
+	return strings.ReplaceAll(name, "\\", "/"), nil
+}
 
 func getMP4Length(fileName string) (float64, error) {
 	file, err := mp4.Open(fileName)
@@ -41,7 +54,7 @@ func getMP4Length(fileName string) (float64, error) {
 	return durationSeconds, nil
 }
 
-func createUploadFromFile(config models.Config, file *os.File, fileName string, baseDir string) (*tusgo.Upload, error) {
+func createUploadFromFile(config models.Config, file *os.File, fileName string, baseDir string, hashString string) (*tusgo.Upload, error) {
 	finfo, err := file.Stat()
 	if err != nil {
 		return nil, err
@@ -53,18 +66,16 @@ func createUploadFromFile(config models.Config, file *os.File, fileName string, 
 		return nil, err
 	}
 
-	_, err = hasher.HashFile(fileName)
+	logging.Logger.Infof("NEW HASH! %s", hashString)
+
+	remoteName, err := RemoteName(config, fileName, baseDir)
 	if err != nil {
-		logging.Logger.Warnf("Failed to get video length for file: %s", fileName)
 		return nil, err
 	}
 
-	if !config.IncludeDirectoryPath {
-		fileName = strings.Trim(fileName, baseDir)
-	}
-
 	metaData := map[string]string{
-		"filename":      fileName,
+		"filename":      remoteName,
+		"filehash":      hashString,
 		"file_mod_date": strconv.FormatInt(finfo.ModTime().UnixMicro(), 10),
 		"video_length":  strconv.FormatFloat(length, 'f', 2, 64),
 	}
@@ -137,13 +148,23 @@ func UploadVideo(config models.Config, fileName string, baseDir string) error {
 	}
 	defer file.Close()
 
-	upload, err := createUploadFromFile(config, file, fileName, baseDir)
+	hashString, err := hasher.HashFile(fileName)
+	if err != nil {
+		logging.Logger.Warnf("Failed to get video length for file: %s", fileName)
+		return err
+	}
+
+	upload, err := createUploadFromFile(config, file, fileName, baseDir, hashString)
 	if err != nil {
 		return err
 	}
 
 	stream := tusgo.NewUploadStream(client, upload)
 	if err := uploadWithRetry(stream, file); err != nil {
+		return err
+	}
+
+	if err := database.AddHash(fileName, hashString); err != nil {
 		return err
 	}
 

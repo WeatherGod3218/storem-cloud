@@ -2,6 +2,7 @@ package v2
 
 import (
 	"github.com/WeatherGod3218/storem-cloud-server/internal/api/v2/actions"
+	"github.com/WeatherGod3218/storem-cloud-server/internal/api/v2/filehash"
 	"github.com/WeatherGod3218/storem-cloud-server/internal/api/v2/tags"
 	"github.com/WeatherGod3218/storem-cloud-server/internal/api/v2/transfer"
 	"github.com/WeatherGod3218/storem-cloud-server/internal/api/v2/users"
@@ -16,4 +17,5 @@ func SetRoutes(router *gin.RouterGroup) {
 	tags.Routes(v2Group)
 	actions.Routes(v2Group)
 	users.Routes(v2Group)
+	filehash.Routes(v2Group)
 }

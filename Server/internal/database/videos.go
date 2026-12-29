@@ -3,6 +3,7 @@ package database
 import (
 	"context"
 	"fmt"
+	"os"
 	"time"
 
 	"github.com/WeatherGod3218/storem-cloud-server/internal/logging"
@@ -62,6 +63,26 @@ func VerifyVideoList(videos []string) ([]string, error) {
 
 		if err != nil {
 			return nil, err
+		}
+	}
+
+	if os.Getenv("VERBOSE_LOGGING") == "true" {
+		logging.Logger.Infof("LIST AMOUNT %d", len(videos))
+
+		logging.Logger.Info("VIDEOS TO CHECK:")
+		for _, video := range videos[:5] {
+			logging.Logger.Info(video)
+		}
+
+		logging.Logger.Info("VIDEOS TO BACKUP:")
+
+		index := 0
+		for key, _ := range found {
+			if index > 5 {
+				break
+			}
+			logging.Logger.Info(key)
+			index++
 		}
 	}
 	return missing, nil
@@ -279,6 +300,36 @@ func ChangeVideoVisibility(rowId string, visibility string) error {
 	return nil
 }
 
+func ConfirmFileHash(filehash string) (bool, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second*10)
+	defer cancel()
+
+	var exists bool
+
+	if err := db.QueryRow(ctx, `
+        SELECT EXISTS (SELECT 1 FROM videos WHERE filehash = $1)
+	`, filehash).Scan(&exists); err != nil {
+		return false, err
+	}
+
+	return exists, nil
+}
+
+func ChangeVideoHash(filename string, filehash string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second*10)
+	defer cancel()
+
+	if _, err := db.Exec(ctx, `
+		UPDATE videos
+		SET filehash = $1
+		WHERE filename = $2
+	`, filehash, filename); err != nil {
+		return err
+	}
+
+	return nil
+}
+
 func GetVideoData(rowId string) (*models.GetVideoDataDatabase, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second*10)
 	defer cancel()
@@ -348,9 +399,9 @@ func CreateVideoRow(video models.VideoDatabaseEntry) (string, error) {
 	}
 
 	_, err = db.Exec(ctx, `
-		INSERT INTO videos (row_id, s3_id, user_id, filename, file_size, file_length, file_mod_date)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
-	`, rowId, video.VideoID, video.UserID, video.Filename, video.FileSize, video.FileLength, video.FileModDate)
+		INSERT INTO videos (row_id, s3_id, user_id, filename, file_size, file_length, file_mod_date, filehash)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+	`, rowId, video.VideoID, video.UserID, video.Filename, video.FileSize, video.FileLength, video.FileModDate, video.FileHash)
 
 	if err != nil {
 		return "", err

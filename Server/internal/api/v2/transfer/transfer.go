@@ -63,6 +63,7 @@ func processUpload(event tusd.HookEvent) error {
 
 	entry := models.VideoDatabaseEntry{
 		Filename:    event.Upload.MetaData["filename"],
+		FileHash:    event.Upload.MetaData["filehash"],
 		FileSize:    event.Upload.Size,
 		FileLength:  filelength,
 		FileModDate: fileModDate,
@@ -171,6 +172,7 @@ func InitTus() error {
 
 func Routes(r *gin.RouterGroup) {
 	videos := r.Group("/files", auth.ApiKeyMiddleware())
+
 	strippedHandler := http.StripPrefix("/api/v2/files", Handler)
 	videos.Any("/*any", gin.WrapH(strippedHandler))
 }

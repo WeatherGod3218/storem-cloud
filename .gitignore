@@ -1,6 +1,11 @@
 # If you prefer the allow list template instead of the deny list, see community template:
 # https://github.com/github/gitignore/blob/main/community/Golang/Go.AllowList.gitignore
 
+# data files
+
+data.db
+data.db.lock
+
 # Icon stuff
 
 versioninfo.json
@@ -19,6 +24,9 @@ config.yml
 # cred file
 credentials.yaml
 credentials.yml
+
+# hash save file
+file_hashes.json
 
 # Binaries for programs and plugins
 *.exe

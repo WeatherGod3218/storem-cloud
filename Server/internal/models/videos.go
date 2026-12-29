@@ -96,6 +96,11 @@ type ChangeVideoDescriptionRequest struct {
 	Description string `json:"description"`
 }
 
+type ChangeVideoHashRequest struct {
+	Filename string `json:"filename"`
+	FileHash string `json:"file_hash"`
+}
+
 type ChangeVideoVisibilityRequest struct {
 	RowID      string `json:"row_id"`
 	Visibility string `json:"visibility"`
@@ -126,6 +131,7 @@ type VideoPart struct {
 
 type VideoDatabaseEntry struct {
 	Filename    string    `json:"filename"`
+	FileHash    string    `json:"filehash"`
 	FileLength  float64   `json:"file_length"`
 	FileSize    int64     `json:"file_size"`
 	FileModDate time.Time `json:"file_mod_date"`

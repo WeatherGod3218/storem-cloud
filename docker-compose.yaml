@@ -4,8 +4,6 @@ services:
     container_name: storem-cloud-redis
     ports:
       - "6379:6379"
-    networks:
-      - storem-cloud
 
   storem-cloud-server:
     build: ./Server/
@@ -15,8 +13,6 @@ services:
       - ./Server/.env
     environment:
       - DEV_MODE=false
-    networks:
-      - storem-cloud
     volumes:
       - type: bind
         source: ./Server/config.yaml
@@ -24,6 +20,7 @@ services:
         read_only: true
     depends_on:
       - redis
+
     # healthcheck:
     #   test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
     #   interval: 15s
@@ -31,30 +28,29 @@ services:
     #   retries: 3
     #   start_period: 5s
 
-  storem-cloud-watcher:
-    build: ./Watcher/
-    networks:
-      - storem-cloud
-    volumes: 
-      - type: bind
-        source: "E:/AssetFolder/BackUp/Video Files/EditedFootage/Short Videos"
-        target: /shortvideos
-      - type: bind
-        source: "E:/AssetFolder/BackUp/Video Files/MedalFiles/Clips"
-        target: /clips
-      - type: bind
-        source: ./Watcher/config.yaml
-        target: /app/config.yaml
-        read_only: true
-      - type: bind
-        source: ./Watcher/credentials.yaml
-        target: /app/credentials.yaml
-        read_only: true
-    depends_on:
-      # storem-cloud-server:
-      #   condition: service_healthy
-      redis:
-        condition: service_started
+  # storem-cloud-watcher:
+  #   build: ./HasherClient/
+  #   networks:
+  #     - storem-cloud
+  #   volumes: 
+  #     - type: bind
+  #       source: "E:/AssetFolder/BackUp/Video Files/EditedFootage/Short Videos"
+  #       target: /shortvideos
+  #     - type: bind
+  #       source: "E:/AssetFolder/BackUp/Video Files/MedalFiles/Clips"
+  #       target: /clips
+  #     - type: bind
+  #       source: ./Watcher/config.yaml
+  #       target: /app/config.yaml
+  #       read_only: true
+  #     - type: bind
+  #       source: ./Watcher/credentials.yaml
+  #       target: /app/credentials.yaml
+  #       read_only: true
+  #   depends_on:
+  #     # storem-cloud-server:
+  #     #   condition: service_healthy
+  #     redis:
+  #       condition: service_started
 
-networks:
-  storem-cloud:
+
