@@ -2,7 +2,6 @@ package verify
 
 import (
 	"path/filepath"
-	"strings"
 	"sync"
 
 	"github.com/WeatherGod3218/storem-cloud-watcher/internal/database"
@@ -22,21 +21,14 @@ func AddFileToVerifyList(config models.Config, file string, baseDir string) {
 	mutex.Lock()
 	defer mutex.Unlock()
 
-	if !config.IncludeDirectoryPath {
-		file = strings.TrimPrefix(file, baseDir)
-		file = strings.TrimPrefix(file, string(filepath.Separator))
-	}
-	filesToVerify[filepath.ToSlash(file)] = baseDir
+	filesToVerify[file] = baseDir
 }
 
 func GetAllFilesToVerify(config models.Config) []string {
+
 	retList := make([]string, 0, len(filesToVerify))
 	for file, _ := range filesToVerify {
-		// name, err := upload.RemoteName(config, file, baseDir)
-		// if err != nil {
-		// 	logging.Logger.Warnf("skipping %q: %v", file, err)
-		// 	continue
-		// }
+
 		retList = append(retList, file)
 	}
 	return retList
@@ -50,25 +42,34 @@ func ValidateFilesForBackup(credentials models.Credentials, config models.Config
 	mutex.Lock()
 	defer mutex.Unlock()
 
-	fileList := GetAllFilesToVerify(config)
+	fullFileList := GetAllFilesToVerify(config)
 
 	savedFiles, err := database.GetAllFilenames()
 	if err != nil {
 		return err
 	}
 
+	for key, value := range savedFiles {
+		logging.Logger.Infof("file %s. hash: %s", key, value)
+	}
+	fileList := make([]string, 0)
+
+	for _, file := range fullFileList {
+		_, ok := savedFiles[file]
+		if ok {
+			continue
+		}
+		logging.Logger.Infof("listing file %s", file)
+		fileList = append(fileList, file)
+	}
+
 	var wg errgroup.Group
 	wg.SetLimit(upload.MAX_VIDEO_UPLOADS)
 
 	if len(fileList) > 0 {
-		logging.Logger.Infof("%d Files total, %d Files saved. %d to upload", len(fileList), len(savedFiles), len(fileList)-len(savedFiles))
+		logging.Logger.Infof("%d Files total, %d Files saved. %d to upload", len(fullFileList), len(savedFiles), len(fileList))
 
 		for _, filename := range fileList {
-			_, ok := savedFiles[filename]
-			if ok {
-				continue
-			}
-
 			wg.Go(func() error {
 				err = upload.UploadVideo(config, filename, GetBaseDirFromFile(filename))
 				if err != nil {
