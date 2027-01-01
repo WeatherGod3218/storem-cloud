@@ -7,6 +7,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/WeatherGod3218/storem-cloud-watcher/internal/database"
 	"github.com/WeatherGod3218/storem-cloud-watcher/internal/logging"
 	"github.com/WeatherGod3218/storem-cloud-watcher/internal/models"
 	"github.com/WeatherGod3218/storem-cloud-watcher/internal/scanner"
@@ -66,6 +67,10 @@ func main() {
 			failedStartup(err, "Failed to start watcher!")
 		}
 		defer wtch.Close()
+	}
+
+	if err := database.InitDatabase(); err != nil {
+		failedStartup(err, "Failed to init local database")
 	}
 
 	if err := scanner.ScanFiles(config, wtch); err != nil {

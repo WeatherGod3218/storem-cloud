@@ -1,14 +1,10 @@
 package verify
 
 import (
-	"bytes"
-	"encoding/json"
-	"fmt"
-	"net/http"
 	"path/filepath"
-	"strings"
 	"sync"
 
+	"github.com/WeatherGod3218/storem-cloud-watcher/internal/database"
 	"github.com/WeatherGod3218/storem-cloud-watcher/internal/logging"
 	"github.com/WeatherGod3218/storem-cloud-watcher/internal/models"
 	"github.com/WeatherGod3218/storem-cloud-watcher/internal/upload"
@@ -25,23 +21,15 @@ func AddFileToVerifyList(config models.Config, file string, baseDir string) {
 	mutex.Lock()
 	defer mutex.Unlock()
 
-	if !config.IncludeDirectoryPath {
-		file = strings.TrimPrefix(file, baseDir)
-		file = strings.TrimPrefix(file, string(filepath.Separator))
-	}
-	filesToVerify[filepath.ToSlash(file)] = baseDir
+	filesToVerify[file] = baseDir
 }
 
 func GetAllFilesToVerify(config models.Config) []string {
-	retList := make([]string, len(filesToVerify))
-	index := 0
-	for file, baseDir := range filesToVerify {
-		retList[index] = file
-		if !config.IncludeDirectoryPath {
-			retList[index] = strings.TrimPrefix(file, baseDir)
-		}
-		retList[index] = filepath.ToSlash(retList[index])
-		index++
+
+	retList := make([]string, 0, len(filesToVerify))
+	for file, _ := range filesToVerify {
+
+		retList = append(retList, file)
 	}
 	return retList
 }
@@ -54,47 +42,36 @@ func ValidateFilesForBackup(credentials models.Credentials, config models.Config
 	mutex.Lock()
 	defer mutex.Unlock()
 
-	fileList := GetAllFilesToVerify(config)
+	fullFileList := GetAllFilesToVerify(config)
 
-	jsonBytes, err := json.Marshal(fileList)
+	savedFiles, err := database.GetAllFilenames()
 	if err != nil {
 		return err
 	}
 
-	req, err := http.NewRequest(http.MethodPut, fmt.Sprintf("%s/api/v2/videos/verify", credentials.ServerURL), bytes.NewBuffer(jsonBytes))
-	if err != nil {
-		return err
+	for key, value := range savedFiles {
+		logging.Logger.Infof("file %s. hash: %s", key, value)
 	}
+	fileList := make([]string, 0)
 
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", fmt.Sprintf("Bearer %s", credentials.ServerAccessCode))
-
-	client := &http.Client{}
-	res, err := client.Do(req)
-	if err != nil {
-		return err
-	}
-	defer res.Body.Close()
-
-	if res.StatusCode != http.StatusOK {
-		return fmt.Errorf("Failed to start video request!")
-	}
-
-	var notBacked []string
-	err = json.NewDecoder(res.Body).Decode(&notBacked)
-	if err != nil {
-		return err
+	for _, file := range fullFileList {
+		_, ok := savedFiles[file]
+		if ok {
+			continue
+		}
+		logging.Logger.Infof("listing file %s", file)
+		fileList = append(fileList, file)
 	}
 
 	var wg errgroup.Group
 	wg.SetLimit(upload.MAX_VIDEO_UPLOADS)
 
-	if len(notBacked) > 0 {
-		logging.Logger.Infof("Found %d files to upload, against %d total files. %d backed", len(notBacked), len(fileList), (len(fileList) - len(notBacked)))
+	if len(fileList) > 0 {
+		logging.Logger.Infof("%d Files total, %d Files saved. %d to upload", len(fullFileList), len(savedFiles), len(fileList))
 
-		for _, file := range notBacked {
+		for _, filename := range fileList {
 			wg.Go(func() error {
-				err := upload.UploadVideo(config, file, GetBaseDirFromFile(file))
+				err = upload.UploadVideo(config, filename, GetBaseDirFromFile(filename))
 				if err != nil {
 					logging.Logger.WithFields(logrus.Fields{"module": "verify", "method": "ValidateFilesForBackup", "error": err}).Warn("Failure backing up video!")
 				}
@@ -108,5 +85,30 @@ func ValidateFilesForBackup(credentials models.Credentials, config models.Config
 	} else {
 		logging.Logger.Info("No files to upload!")
 	}
+
+	// if len(fileList) > 0 {
+	// 	logging.Logger.Infof("Found %d files to upload, against %d saved locally", len(fileList), len(savedFiles))
+
+	// 	for _, file := range fileList {
+	// 		_, ok := savedFiles[file]
+	// 		if ok {
+	// 			continue
+	// 		}
+
+	// 		wg.Go(func() error {
+	// 			err := upload.UploadVideo(config, file, GetBaseDirFromFile(file))
+	// 			if err != nil {
+	// 				logging.Logger.WithFields(logrus.Fields{"module": "verify", "method": "ValidateFilesForBackup", "error": err}).Warn("Failure backing up video!")
+	// 			}
+	// 			return err
+	// 		})
+	// 	}
+
+	// 	if err := wg.Wait(); err != nil {
+	// 		return err
+	// 	}
+	// } else {
+	// 	logging.Logger.Info("No files to upload!")
+	// }
 	return nil
 }
